@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>SideSnap</AssemblyName>
+    <RootNamespace>SideSnap</RootNamespace>
+    <Version>1.0.0</Version>
+    <ApplicationIcon>$(BaseIntermediateOutputPath)SideSnap.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets/SideSnap.ico.b64" />
+    <Compile Remove="Tests/**/*.cs" />
+  </ItemGroup>
+  <UsingTask TaskName="DecodeSideSnapIcon" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <InputFile ParameterType="System.String" Required="true" />
+      <OutputFile ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        Directory.CreateDirectory(Path.GetDirectoryName(OutputFile));
+        File.WriteAllBytes(OutputFile, Convert.FromBase64String(File.ReadAllText(InputFile)));
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="PrepareSideSnapIcon" BeforeTargets="PrepareForBuild">
+    <DecodeSideSnapIcon InputFile="$(MSBuildProjectDirectory)/Assets/SideSnap.ico.b64" OutputFile="$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)SideSnap.ico" />
+  </Target>
+</Project>

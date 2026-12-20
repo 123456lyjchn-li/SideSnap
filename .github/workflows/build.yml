@@ -1,0 +1,54 @@
+name: Build Windows EXE
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test selection geometry and settings
+        run: dotnet run --project Tests/SideSnap.Tests.csproj -c Release
+      - name: Publish portable Windows x64 executable
+        run: dotnet publish SideSnap.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:PublishReadyToRun=false -o publish
+      - name: Package EXE and source
+        shell: pwsh
+        run: |
+          Copy-Item README.md publish/README.md
+          Copy-Item LICENSE publish/LICENSE
+          $hash = (Get-FileHash publish/SideSnap.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  SideSnap.exe" | Out-File publish/SHA256SUMS.txt -Encoding ascii
+          Compress-Archive -Path publish/SideSnap.exe,publish/README.md,publish/LICENSE,publish/SHA256SUMS.txt -DestinationPath SideSnap-Windows-x64.zip
+          git archive --format=zip --output=SideSnap-source.zip HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SideSnap-Windows-x64
+          path: |
+            publish/SideSnap.exe
+            SideSnap-Windows-x64.zip
+            SideSnap-source.zip
+            publish/SHA256SUMS.txt
+      - name: Create public release with download links
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ('${{ github.ref_type }}' -eq 'tag') { $tag = '${{ github.ref_name }}' }
+          else { $tag = "v1.0.0-build.$env:GITHUB_RUN_NUMBER" }
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag publish/SideSnap.exe SideSnap-Windows-x64.zip SideSnap-source.zip publish/SHA256SUMS.txt --clobber
+          } else {
+            gh release create $tag publish/SideSnap.exe SideSnap-Windows-x64.zip SideSnap-source.zip publish/SHA256SUMS.txt --target "$env:GITHUB_SHA" --title "SideSnap $tag · Windows x64" --notes "Windows 10/11 x64 便携截图软件。下载 SideSnap.exe，双击启动。区域截图 Ctrl+Alt+A；设置 Ctrl+Alt+S。无需单独安装 .NET。未签名，Windows 可能提示未知发布者；请核对 SHA256SUMS.txt。"
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Release publishing failed.' }
